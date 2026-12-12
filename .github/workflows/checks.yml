@@ -1,0 +1,18 @@
+# Build, tests and lint: the required check "build" on dev, release/* and the stable branch.
+# Put your real commands in scripts/check.sh.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [dev, 'release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/check.sh
