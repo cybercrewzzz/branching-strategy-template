@@ -1,0 +1,38 @@
+# Live production. When a hotfix/* PR merges into the living release, open sync PRs from that release into
+# dev and into the release waiting in UAT. Conflicts are resolved on the sync branch, never on the protected
+# branch; the hotfix author is assigned. Can also be run by hand (Actions → hotfix-sync → Run workflow).
+name: hotfix-sync
+
+on:
+  pull_request:
+    types: [closed]
+    branches: ['release/**']
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Release branch to sync, for example release/v1.2.0'
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged && startsWith(github.event.pull_request.head.ref, 'hotfix/'))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.BOT_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.BOT_TOKEN || github.token }}
+      - name: Open the sync pull requests
+        env:
+          RELEASE: ${{ inputs.release || github.event.pull_request.base.ref }}
+          PR_ASSIGNEE: ${{ github.event.pull_request.user.login }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash scripts/sync-release.sh "$RELEASE"
