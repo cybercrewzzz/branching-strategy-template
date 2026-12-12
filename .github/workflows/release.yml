@@ -1,0 +1,75 @@
+# Runs when a release PR merges into main (before launch) or production (after launch):
+#   1. production only: deploy to live (merging the PR was the manual promotion),
+#   2. tag the merge commit with the version in VERSION and publish generated release notes,
+#   3. open the sync PR from the release branch into dev.
+# Pushes that are not a release merge are ignored. Tags and sync PRs need BOT_TOKEN (see docs/setup.md).
+name: release
+
+on:
+  push:
+    branches: [main, production]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref_name == 'production'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/deploy.sh
+
+  tag:
+    needs: deploy
+    if: ${{ !cancelled() && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.BOT_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.BOT_TOKEN || github.token }}
+      - name: Find the release that was merged
+        id: find
+        run: |
+          if ! git rev-parse -q --verify "$GITHUB_SHA^2" >/dev/null; then
+            echo "::notice::Not a merge commit: nothing to release."
+            exit 0
+          fi
+          release="$(git for-each-ref --points-at "$GITHUB_SHA^2" --format='%(refname:short)' refs/remotes/origin/release/ | head -n 1)"
+          if [ -z "$release" ]; then
+            echo "::notice::The merged branch is not a release/* branch: nothing to release."
+            exit 0
+          fi
+          echo "release=${release#origin/}" >> "$GITHUB_OUTPUT"
+          echo "tag=v$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Tag and publish release notes
+        if: steps.find.outputs.release != ''
+        env:
+          TAG: ${{ steps.find.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG already exists. Bump VERSION in the release (a hotfix bumps PATCH) before merging."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG" "$GITHUB_SHA"
+          git push origin "$TAG"
+          gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"
+      - name: Sync the release into dev
+        if: steps.find.outputs.release != ''
+        env:
+          RELEASE: ${{ steps.find.outputs.release }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash scripts/sync-release.sh "$RELEASE" dev

@@ -1,0 +1,13 @@
+# Categories for generated release notes (gh release create --generate-notes), by pull request label.
+changelog:
+  exclude:
+    labels: [skip-notes]
+  categories:
+    - title: Breaking changes
+      labels: [breaking]
+    - title: Features
+      labels: [feature]
+    - title: Fixes
+      labels: [fix, hotfix]
+    - title: Other changes
+      labels: ['*']
