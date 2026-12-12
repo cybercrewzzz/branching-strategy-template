@@ -1,0 +1,32 @@
+# "Nothing left behind": a release PR into main / production fails if the release is missing any commit
+# already on that branch (a forgotten hotfix or QA fix). Also runs on every push to a release branch, so a
+# waiting release that still needs a hotfix sync shows red early.
+# It checks the release branch itself, not the PR's merge preview (which already contains the base).
+name: nothing-left-behind
+
+on:
+  pull_request:
+    branches: [main, production]
+  push:
+    branches: ['release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  nothing-left-behind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: The release contains everything on the stable branch
+        env:
+          RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            bash scripts/nothing-left-behind.sh "$RELEASE_SHA" "origin/$BASE_REF"
+          else
+            bash scripts/nothing-left-behind.sh "$RELEASE_SHA"
+          fi
