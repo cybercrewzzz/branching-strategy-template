@@ -1,0 +1,25 @@
+# Live production only. Every PR into `production` deploys to Staging first (anonymised copy of live data,
+# migrations, data-integrity checks). The `production` ruleset requires the "staging" deployment to succeed
+# before the PR can merge, so `production` always equals live. Put your steps in scripts/staging-gate.sh.
+name: staging-gate
+
+on:
+  pull_request:
+    branches: [production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: bash scripts/staging-gate.sh
